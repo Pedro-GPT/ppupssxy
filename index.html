@@ -65,7 +65,6 @@
   #guion::after { content: ""; position: absolute; left: -18px; bottom: 22px; border: 12px solid transparent; border-right: 20px solid #fff; border-left: 0; }
   #guion canvas { width: 100%; display: block; border-radius: 10px; background: #fde7ef; }
   #guion p { font-size: 14px; font-weight: 700; text-align: center; margin-top: 6px; }
-  #guion #ayudaRef { font-size: 12px; color: #0e7490; background: #cffafe; border-radius: 8px; padding: 4px; }
   #btnEsmaltes { font-size: 34px; width: 64px; height: 64px; border-radius: 50%; border: 4px solid #fff; cursor: pointer;
                  background: radial-gradient(circle at 35% 30%, #ffd1e6, #ec4899); box-shadow: 0 4px 10px rgba(0,0,0,.4); }
   #columnaEsmaltes { display: none; flex-direction: column; gap: 8px; align-items: center; background: rgba(0,0,0,.35);
@@ -184,7 +183,7 @@
     <button class="boton" id="btnListo">✅ ¡Listo!</button>
   </div>
   <div id="barraDer">
-    <div id="guion"><canvas id="lienzoRef" width="440" height="286"></canvas><p id="textoRef"></p><p id="ayudaRef" class="oculto">🛡️ Ayuda: el esmalte solo se queda en la uña</p></div>
+    <div id="guion"><canvas id="lienzoRef" width="440" height="286"></canvas><p id="textoRef"></p></div>
     <button id="btnEsmaltes" title="Esmaltes">💅</button>
     <div id="columnaEsmaltes">
       <div class="tamano" title="Tamaño del pincel"><div class="cuna"></div><input type="range" id="tamanoPincel" min="3" max="16" step="1" value="7"></div>
@@ -376,11 +375,16 @@ function dibujarUnas(c, nivel) { // nivel: si se pasa, dibuja el diseño que pid
     c.save(); c.filter = 'blur(1.5px)'; c.strokeStyle = 'rgba(150,70,60,.5)'; c.lineWidth = 3; c.stroke(p); c.restore();
     const pide = nivel && nivel.unas[i];
     if (pide) {
-      const big = 9999, hex = id => COLORES[id - 1].hex, u = medidasUna(d);
-      c.save(); c.clip(p); c.fillStyle = hex(pide.c1); c.fill(p); c.fillStyle = hex(pide.c2);
-      if (pide.diseno === 'punta') c.fillRect(-big, -big * 2, big * 2, big * 2 + u.cy - u.ry * 0.35);
-      if (pide.diseno === 'mitad') c.fillRect(0, -big, big, big * 2);
-      if (pide.diseno === 'raya') c.fillRect(-d.w * 0.1, -big, d.w * 0.2, big * 2);
+      // recorremos la uña en filas finas y pintamos cada tramo con el color de su parte
+      const u = medidasUna(d), paso = Math.max(0.4, d.w / 160);
+      c.save(); c.clip(p);
+      for (let ly = u.cy - u.ry * 1.05; ly < u.cy + u.ry * 1.3; ly += paso) {
+        let x0 = -u.rx * 1.05, actual = parteDe(pide, x0, ly, d);
+        for (let lx = x0 + paso; lx <= u.rx * 1.05 + paso; lx += paso) {
+          const parte = lx > u.rx * 1.05 ? -1 : parteDe(pide, lx, ly, d);
+          if (parte !== actual) { c.fillStyle = COLORES[pide.colores[actual - 1] - 1].hex; c.fillRect(x0, ly, lx - x0 + 0.3, paso + 0.3); x0 = lx; actual = parte; }
+        }
+      }
       c.restore();
     }
     else {
@@ -416,7 +420,7 @@ const celdaX = new Float32Array(GW * GH), celdaY = new Float32Array(GW * GH); //
 const objetivoCelda = new Uint8Array(GW * GH); // color que debería tener cada celda de la uña a pintar
 const esPiel = new Uint8Array(GW * GH); // 1 = mano o dedo de la clienta (0 = mantel)
 let todasLasUnas = new Path2D();        // contorno de todas las uñas juntas (para la ayuda de los niveles 1-5)
-let soloEnUnas = false;                 // niveles 1-5: el esmalte solo se queda en la uña
+const soloEnUnas = true;                // el esmalte solo se queda en la uña (en todos los niveles)
 function calcularRejillaUnas() { // qué celda pertenece a qué uña, y dónde está dentro de ella
   unaDeCelda.fill(-1);
   todasLasUnas = new Path2D(); for (const d of DEDOS) todasLasUnas.addPath(d.una);
@@ -464,43 +468,67 @@ const limpiarPintura = () => { rejilla.fill(0); ctxPintura.clearRect(0, 0, W, H)
    ========================================================= */
 const medidasUna = d => ({ rx: d.w * 0.36, ry: d.w * 0.54, cy: -(d.len - d.w * 0.62) });
 
-// Cada diseño dice, para un punto de la uña (en coordenadas del dedo), si lleva el color 1 o el 2.
-const DISENOS = {
-  entera: () => 1,
-  punta:  (lx, ly, d) => { const u = medidasUna(d); return ly < u.cy - u.ry * 0.35 ? 2 : 1; },
-  mitad:  (lx) => lx < 0 ? 1 : 2,
-  raya:   (lx, ly, d) => Math.abs(lx) < d.w * 0.1 ? 2 : 1,
-};
+// Posición de un punto dentro de la uña, tal como la ves en la pantalla:
+// x: -1 (izquierda) … 1 (derecha) · y: -1 (arriba, junto a la cutícula) … 1 (abajo, la punta)
+function enLaUna(lx, ly, d) { const u = medidasUna(d); return { x: lx / u.rx, y: (u.cy - ly) / u.ry }; }
 
-// Un nivel es: lo que dice la clienta (texto) y qué lleva cada uña (unas[i] = { diseno, c1, c2 }).
+// Cada diseño: cuántos colores usa, qué parte (1, 2, 3…) toca a cada punto y cómo lo dice la clienta.
+// En los textos, A B C D son los nombres de los colores 1, 2, 3 y 4.
+const DISENOS = {
+  entera:   { n: 1, parte: () => 1, texto: 'toda A' },
+  punta:    { n: 2, parte: (x, y) => y > 0.35 ? 2 : 1, texto: 'A con la punta B' },
+  mitadV:   { n: 2, parte: (x) => x < 0 ? 1 : 2, texto: 'la mitad izquierda A y la mitad derecha B' },
+  mitadH:   { n: 2, parte: (x, y) => y < 0 ? 1 : 2, texto: 'arriba A y abajo B' },
+  raya:     { n: 2, parte: (x) => Math.abs(x) < 0.28 ? 2 : 1, texto: 'A con una raya B en el centro' },
+  diagonal: { n: 2, parte: (x, y) => x + y < 0 ? 1 : 2, texto: 'partida en diagonal: arriba a la izquierda A y abajo a la derecha B' },
+  tresV:    { n: 3, parte: (x) => x < -1 / 3 ? 1 : x < 1 / 3 ? 2 : 3, texto: 'con tres franjas de pie: A a la izquierda, B en el centro y C a la derecha' },
+  tresH:    { n: 3, parte: (x, y) => y < -0.33 ? 1 : y < 0.33 ? 2 : 3, texto: 'con tres franjas tumbadas: A arriba, B en medio y C abajo' },
+  arribaDos:{ n: 3, parte: (x, y) => y < 0 ? 1 : x < 0 ? 2 : 3, texto: 'arriba A, abajo a la izquierda B y abajo a la derecha C' },
+  baseYPunta:{ n: 3, parte: (x, y) => y < -0.45 ? 2 : y > 0.4 ? 3 : 1, texto: 'A con la base B y la punta C' },
+  cuartos:  { n: 4, parte: (x, y) => (y < 0 ? 1 : 3) + (x < 0 ? 0 : 1), texto: 'en cuatro partes: arriba a la izquierda A, arriba a la derecha B, abajo a la izquierda C y abajo a la derecha D' },
+};
+const parteDe = (pide, lx, ly, d) => { const p = enLaUna(lx, ly, d); return DISENOS[pide.diseno].parte(p.x, p.y); };
+
+// Qué diseños pueden salir en cada nivel: la dificultad está en dividir bien la uña.
+function disenosDelNivel(n) {
+  if (n <= 10) return ['entera'];
+  if (n <= 20) return ['punta', 'mitadV', 'mitadH'];
+  if (n <= 35) return ['punta', 'mitadV', 'mitadH', 'raya', 'diagonal'];
+  if (n <= 60) return ['tresV', 'tresH', 'arribaDos', 'baseYPunta', 'diagonal'];
+  return ['tresV', 'tresH', 'arribaDos', 'baseYPunta', 'cuartos', 'cuartos'];
+}
+
+// Un nivel es: lo que dice la clienta (texto) y qué lleva cada uña (unas[i] = { diseno, colores }).
 const BLANCO = COLORES.findIndex(c => c.nombre === 'Blanco') + 1;
 // semilla: un número al azar por cliente, así cada clienta pide algo distinto aunque sea el mismo nivel
 function generarNivel(n, modo, semilla) {
   const r = azar(semilla), elegir = () => BASICOS[(r() * BASICOS.length) | 0];
-  const otro = a => { let b; do b = elegir(); while (b === a); return b; };
-  const c1 = otro(BLANCO), c2 = otro(c1), nombre = id => COLORES[id - 1].nombre.toLowerCase();
+  const otro = (...no) => { let b; do b = elegir(); while (no.includes(b)); return b; };
+  const nombre = id => COLORES[id - 1].nombre.toLowerCase();
+  const variosColores = k => { const cs = [otro(BLANCO)]; while (cs.length < k) cs.push(otro(...cs)); return cs; }; // el 1º nunca es blanco
+  const decir = (diseno, cs) => DISENOS[diseno].texto.replace(/[ABCD]/g, l => nombre(cs['ABCD'.indexOf(l)]));
+  const deLista = lista => lista[(r() * lista.length) | 0];
 
-  if (modo === 'dedo') { // un solo dedo: lo que cambia con los niveles es el diseño
-    const diseno = n <= 15 ? 'entera' : n <= 35 ? 'punta' : n <= 60 ? 'mitad' : ['punta', 'mitad', 'raya', 'raya'][(r() * 4) | 0];
-    const desc = { entera: `toda de color ${nombre(c1)}`, punta: `de color ${nombre(c1)} con la punta ${nombre(c2)}`,
-                   mitad: `mitad ${nombre(c1)} y mitad ${nombre(c2)}`, raya: `de color ${nombre(c1)} con una raya ${nombre(c2)} en el centro` }[diseno];
-    return { unas: [{ diseno, c1, c2 }], texto: `la uña ${desc}` };
+  if (modo === 'dedo') { // un solo dedo
+    const diseno = deLista(disenosDelNivel(n)), colores = variosColores(DISENOS[diseno].n);
+    return { unas: [{ diseno, colores }], texto: `la uña ${decir(diseno, colores)}` };
   }
 
-  // las dos manos: hay que pintar las 10 uñas
-  let colores, texto;
-  if (n <= 5)       { colores = Array(10).fill(c1); texto = `todas las uñas de ${nombre(c1)}`; }
-  else if (n <= 15) { colores = [...Array(5).fill(c1), ...Array(5).fill(c2)]; texto = 'cada mano de un color'; }
-  else if (n <= 30) { colores = Array.from({ length: 10 }, (_, i) => i % 2 ? c2 : c1); texto = 'las uñas con colores alternos'; }
-  else if (n <= 50) { const c3 = otro(c2); colores = Array.from({ length: 10 }, (_, i) => [c1, c2, c3][i % 3]); texto = 'un patrón de 3 colores'; }
-  else              { const k = Math.min(9, 3 + ((n - 50) / 10 | 0)); colores = Array.from({ length: 10 }, () => BASICOS[(r() * k) | 0]); texto = 'este diseño exacto'; }
-  return { unas: colores.map(c => ({ diseno: 'entera', c1: c, c2: c })), texto };
+  // las dos manos: las 10 uñas
+  const [c1, c2, c3] = variosColores(3), entera = c => ({ diseno: 'entera', colores: [c] });
+  if (n <= 5)  return { unas: Array.from({ length: 10 }, () => entera(c1)), texto: `todas las uñas de ${nombre(c1)}` };
+  if (n <= 15) return { unas: Array.from({ length: 10 }, (_, i) => entera(i < 5 ? c1 : c2)), texto: 'cada mano de un color' };
+  if (n <= 22) return { unas: Array.from({ length: 10 }, (_, i) => entera(i % 2 ? c2 : c1)), texto: 'las uñas con colores alternos' };
+  if (n <= 30) return { unas: Array.from({ length: 10 }, (_, i) => entera([c1, c2, c3][i % 3])), texto: 'un patrón de 3 colores' };
+  // desde el 31: todas las uñas con el mismo diseño de 2 partes
+  const diseno = deLista(n <= 60 ? ['punta', 'mitadV', 'mitadH'] : ['punta', 'mitadV', 'mitadH', 'raya', 'diagonal']);
+  return { unas: Array.from({ length: 10 }, () => ({ diseno, colores: [c1, c2] })), texto: `todas las uñas así: ${decir(diseno, [c1, c2])}` };
 }
 
 function prepararObjetivo(nv) { // el color que debería tener cada celda (0 = no se pinta)
   for (let i = 0; i < objetivoCelda.length; i++) {
     const n = unaDeCelda[i], pide = n >= 0 && nv.unas[n];
-    objetivoCelda[i] = pide ? (DISENOS[pide.diseno](celdaX[i], celdaY[i], DEDOS[n]) === 1 ? pide.c1 : pide.c2) : 0;
+    objetivoCelda[i] = pide ? pide.colores[parteDe(pide, celdaX[i], celdaY[i], DEDOS[n]) - 1] : 0;
   }
 }
 
@@ -771,8 +799,6 @@ function dibujarMesa2d(c, conCursor) {
   }
 }
 function abrir2d() {
-  soloEnUnas = partida.nivel <= 5;
-  $('ayudaRef').classList.toggle('oculto', !soloEnUnas);
   limpiarPintura(); prepararObjetivo(estado.nivel); estado.borrando = false;
   if (!esmaltesDisponibles().includes(estado.color)) estado.color = BASICOS[0];
   pintarColumna(); actualizarPincel(); pintarReferencia($('lienzoRef')); $('textoRef').textContent = estado.nivel.texto[0].toUpperCase() + estado.nivel.texto.slice(1);
@@ -966,7 +992,7 @@ function paso(dt) {
   else renderer.render(escena, camara);
 }
 // para depurar desde la consola: __ppu.avanzar(3) adelanta 3 segundos
-window.__ppu = { escena, camara, CAM, jueces, get cliente() { return cliente; }, estado, manchar, calcularDatos, objetivoCelda, esPiel, GW, G, get partida() { return partida; },
+window.__ppu = { escena, camara, CAM, jueces, get cliente() { return cliente; }, estado, manchar, calcularDatos, objetivoCelda, esPiel, GW, G, generarNivel, prepararObjetivo, pintarReferencia, usarModo, get partida() { return partida; },
   avanzar: async seg => { for (let t = 0; t < seg; t += 0.05) { paso(0.05); for (let i = 0; i < 6; i++) await null; } } };
 refrescarMarcadores(); aplicarCamara(); bucle();
 </script>

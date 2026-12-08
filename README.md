@@ -7,11 +7,11 @@ Después la cámara gira en 3D hacia los 4 jueces, que sacan sus carteles con la
 
 ## Modos
 - 🖐️ **Mano entera:** pinta las 10 uñas de las dos manos.
-- ☝️ **Un solo dedo:** pinta una uña, con diseños cada vez más difíciles (entera, punta, mitad, raya).
+- ☝️ **Un solo dedo:** pinta una uña, con diseños cada vez más difíciles: entera, dos partes, tres partes y cuatro partes.
 
 ## Reglas
 - 9 o 10: pasas de cliente. 7 u 8: cobras, pero repites. 0: te quitan todas las monedas.
 - Cada 4 niveles pasados: 10 💎. En la tienda, los esmaltes claros cuestan 50 💎 o 1.000 €.
-- Niveles 1 a 5: el esmalte solo se queda en la uña. Pintar el mantel nunca cuenta, solo la piel.
+- El esmalte solo se queda en la uña: la dificultad está en dividirla bien, como en el dibujo de la clienta.
 
 Todo está en un solo archivo, `index.html`. Usa [Three.js](https://threejs.org/) para el 3D (se carga de internet).
