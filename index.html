@@ -1,0 +1,974 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#2b1d2e">
+<title>PPUPSSXY</title>
+<script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js" } }</script>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; overflow: hidden; font-family: "Segoe UI", system-ui, sans-serif; background: #2b1d2e; color: #fff; user-select: none;
+               -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; touch-action: manipulation; overscroll-behavior: none; }
+  #escena3d { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  .oculto { display: none !important; }
+
+  /* ---------- TÍTULO / MENÚ ---------- */
+  .titulo { font-size: clamp(48px, 11vw, 140px); font-weight: 900; letter-spacing: .06em; text-shadow: 0 6px 0 rgba(0,0,0,.35); }
+  .titulo .p { color: #e11d2e; } .titulo .u { color: #2563eb; } .titulo .s { color: #9ca3af; } .titulo .x { color: #f97316; }
+  .titulo .y { color: #fff; animation: brillo 1.6s ease-in-out infinite; }
+  @keyframes brillo {
+    0%,100% { text-shadow: 0 0 8px #fff, 0 0 18px #fff, 0 6px 0 rgba(0,0,0,.35); }
+    50%     { text-shadow: 0 0 18px #fff, 0 0 40px #fdf4ff, 0 0 60px #fff, 0 6px 0 rgba(0,0,0,.35); }
+  }
+  #menu { position: fixed; inset: 0; z-index: 50; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 26px;
+          background: radial-gradient(circle at 50% 30%, rgba(107,47,95,.92), rgba(43,29,46,.97) 70%); }
+  .marcador { display: flex; gap: 22px; font-size: 20px; font-weight: 800; background: rgba(0,0,0,.35); padding: 8px 20px; border-radius: 999px; white-space: nowrap; }
+  .boton { font: inherit; font-size: 22px; font-weight: 800; padding: 14px 34px; border: none; border-radius: 16px; cursor: pointer;
+           background: linear-gradient(#ff7ab8, #e0408a); color: #fff; box-shadow: 0 5px 0 #9c2560; transition: transform .1s; }
+  .boton:active { transform: translateY(3px); box-shadow: 0 2px 0 #9c2560; }
+  .boton.secundario { background: linear-gradient(#a78bfa, #7c3aed); box-shadow: 0 5px 0 #4c1d95; }
+  .boton.peque { font-size: 15px; padding: 8px 16px; background: rgba(0,0,0,.4); box-shadow: none; }
+  .boton:disabled { opacity: .4; cursor: not-allowed; }
+  .modos { display: flex; gap: 18px; }
+  .modo { font: inherit; color: #fff; cursor: pointer; width: 190px; padding: 14px; border-radius: 18px; border: 3px solid rgba(255,255,255,.25);
+          background: rgba(0,0,0,.3); display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 19px; font-weight: 800; }
+  .modo span { font-size: 44px; } .modo small { font-size: 13px; font-weight: 600; opacity: .8; }
+  .modo.elegido { border-color: #facc15; background: rgba(250,204,21,.18); box-shadow: 0 0 18px rgba(250,204,21,.45); }
+  #errorCarga { color: #fecaca; font-weight: 700; text-align: center; max-width: 520px; }
+
+  /* ---------- HUD 3D ---------- */
+  #hud { position: fixed; top: 10px; left: 50%; transform: translateX(-50%); z-index: 35; }
+  #botonesHud { position: fixed; top: 10px; left: 10px; z-index: 35; display: flex; gap: 8px; }
+
+  /* bocadillo de la clienta / el cliente (con pico abajo) */
+  #bocadillo3d { position: fixed; z-index: 15; transform: translate(40px, -50%); background: #fff; color: #333;
+                 border-radius: 20px; padding: 12px 16px; max-width: 300px; text-align: center; font-size: 17px; font-weight: 600;
+                 box-shadow: 0 8px 22px rgba(0,0,0,.3); }
+  #bocadillo3d::after { content: ""; position: absolute; left: -18px; top: 50%; margin-top: -12px;
+                        border: 12px solid transparent; border-right: 20px solid #fff; border-left: 0; }
+  #bocadillo3d canvas { width: 240px; display: block; margin: 8px auto; border-radius: 10px; background: #fde7ef; }
+  #bocadillo3d .boton { font-size: 18px; padding: 8px 22px; margin-top: 4px; }
+
+  /* ---------- PRUEBA 2D (capa encima del 3D) ---------- */
+  #mesa2d { position: fixed; inset: 0; z-index: 30; display: flex; background: linear-gradient(#8b5a3c, #6e4229);
+            opacity: 0; pointer-events: none; transition: opacity .45s; }
+  #mesa2d.visible { opacity: 1; pointer-events: auto; }
+  #barraIzq { width: 110px; display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 70px 0 16px; background: rgba(0,0,0,.2); }
+  #centro { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; position: relative; min-width: 0; }
+  #lienzo { max-width: 100%; max-height: calc(100% - 140px); border-radius: 18px; box-shadow: 0 10px 30px rgba(0,0,0,.4); touch-action: none; cursor: none; }
+  #btnListo { position: absolute; bottom: 14px; }
+  #barraDer { width: 250px; display: flex; flex-direction: column; align-items: flex-end; gap: 14px; padding: 60px 14px 14px; }
+  #guion { position: relative; background: #fff; color: #333; border-radius: 18px; padding: 10px; width: 222px; box-shadow: 0 6px 16px rgba(0,0,0,.35); }
+  #guion::after { content: ""; position: absolute; left: -18px; bottom: 22px; border: 12px solid transparent; border-right: 20px solid #fff; border-left: 0; }
+  #guion canvas { width: 100%; display: block; border-radius: 10px; background: #fde7ef; }
+  #guion p { font-size: 14px; font-weight: 700; text-align: center; margin-top: 6px; }
+  #guion #ayudaRef { font-size: 12px; color: #0e7490; background: #cffafe; border-radius: 8px; padding: 4px; }
+  #btnEsmaltes { font-size: 34px; width: 64px; height: 64px; border-radius: 50%; border: 4px solid #fff; cursor: pointer;
+                 background: radial-gradient(circle at 35% 30%, #ffd1e6, #ec4899); box-shadow: 0 4px 10px rgba(0,0,0,.4); }
+  #columnaEsmaltes { display: none; flex-direction: column; gap: 8px; align-items: center; background: rgba(0,0,0,.35);
+                     padding: 10px; border-radius: 24px; max-height: 430px; overflow-y: auto; }
+  #columnaEsmaltes.abierta { display: flex; }
+  #botesEsmaltes { display: flex; flex-direction: column; gap: 8px; align-items: center; }
+  .tamano { position: relative; width: 150px; height: 34px; flex-shrink: 0; }
+  .tamano .cuna { position: absolute; inset: 6px 6px; background: #fff; opacity: .9; clip-path: polygon(0 44%, 100% 0, 100% 100%, 0 56%); }
+  .tamano input { position: absolute; inset: 0; width: 100%; height: 100%; appearance: none; -webkit-appearance: none; background: transparent; cursor: pointer; }
+  .tamano input::-webkit-slider-thumb { -webkit-appearance: none; width: 22px; height: 22px; border-radius: 50%; background: #facc15; border: 3px solid #fff; box-shadow: 0 2px 4px rgba(0,0,0,.4); }
+  .tamano input::-moz-range-thumb { width: 18px; height: 18px; border-radius: 50%; background: #facc15; border: 3px solid #fff; }
+  .bote { width: 42px; height: 42px; border-radius: 50%; border: 3px solid rgba(255,255,255,.6); cursor: pointer; flex-shrink: 0;
+          box-shadow: inset -5px -6px 0 rgba(0,0,0,.18), inset 4px 4px 0 rgba(255,255,255,.35); }
+  .bote.sel { border-color: #fff; outline: 3px solid #facc15; }
+  #btnBorrar { width: 76px; height: 76px; border-radius: 50%; border: none; cursor: pointer; position: relative; background: #7dd3fc; box-shadow: 0 4px 10px rgba(0,0,0,.35); }
+  #btnBorrar .cruz { position: absolute; inset: 0; display: grid; place-items: center; font-size: 40px; font-weight: 900; color: #e11d2e; z-index: 2; }
+  #btnBorrar .espuma { position: absolute; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #fff, #e0f2fe 60%, #bae6fd); }
+  #btnBorrar.activo { outline: 4px solid #facc15; }
+  .etiqueta { font-size: 12px; font-weight: 700; opacity: .85; text-align: center; }
+  #pincelActual { width: 46px; height: 46px; border-radius: 12px; border: 3px solid #fff; }
+
+  /* ---------- RESULTADO ---------- */
+  #resultado { position: fixed; right: 24px; bottom: 24px; max-width: 320px; z-index: 25; text-align: center; color: #333;
+               display: flex; flex-direction: column; gap: 8px; align-items: center;
+               background: rgba(255,255,255,.95); padding: 14px 26px; border-radius: 16px; box-shadow: 0 8px 20px rgba(0,0,0,.3); }
+  #resultado h2 { font-size: 28px; }
+
+  /* ---------- TIENDA ---------- */
+  #tienda { position: fixed; inset: 0; z-index: 40; display: flex; flex-direction: column; align-items: center; gap: 16px; padding: 30px; overflow-y: auto;
+            background: rgba(31,21,39,.95); }
+  .rejilla { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 16px; width: min(900px, 100%); }
+  .articulo { background: rgba(255,255,255,.08); border-radius: 16px; padding: 14px; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+  .articulo .bote { width: 60px; height: 60px; cursor: default; }
+  @media (max-width: 820px), (max-height: 500px) { /* móvil: las barras flotan encima de la mesa para que la mesa use todo el sitio */
+    #centro { position: absolute; inset: 0; }
+    #lienzo { max-height: calc(100% - 120px); }
+    #barraIzq { position: absolute; left: 0; top: 0; z-index: 2; width: 70px; padding-top: 60px; background: none; }
+    #btnBorrar { width: 56px; height: 56px; } #btnBorrar .cruz { font-size: 28px; }
+    #barraDer { position: absolute; right: 0; top: 0; z-index: 2; width: 128px; padding: 56px 6px 6px; } #guion { width: 118px; padding: 6px; } #guion p { font-size: 11px; }
+    #btnEsmaltes { width: 50px; height: 50px; font-size: 26px; } .tamano { width: 104px; }
+    .marcador { font-size: 15px; gap: 12px; padding: 6px 14px; }
+    #bocadillo3d { font-size: 14px; padding: 8px 12px; max-width: 220px; } #bocadillo3d canvas { width: 150px; margin: 4px auto; }
+    #bocadillo3d .boton { font-size: 15px; padding: 6px 16px; }
+    #resultado { right: 10px; bottom: 10px; padding: 10px 16px; } #resultado h2 { font-size: 20px; }
+    #tienda { padding: 14px; } #tienda h1 { font-size: 24px !important; }
+  }
+  @media (max-width: 820px) and (min-height: 501px) { .modos { flex-direction: column; } }
+  @media (max-height: 500px) { /* móvil tumbado: poca altura */
+    #menu { gap: 10px; justify-content: safe center; overflow-y: auto; padding: 10px; }
+    .titulo { font-size: min(11vw, 17vh); } .boton { font-size: 17px; padding: 9px 22px; }
+    .modo { width: 150px; padding: 8px; font-size: 15px; } .modo span { font-size: 28px; }
+    #lienzo { max-height: calc(100% - 16px); }
+    #btnListo { position: fixed; left: 8px; bottom: 8px; font-size: 16px; padding: 9px 14px; z-index: 3; }
+    #barraIzq { padding-top: 50px; gap: 6px; } #btnBorrar { width: 48px; height: 48px; } #pincelActual { width: 34px; height: 34px; }
+    #barraDer { padding-top: 48px; gap: 8px; } #guion { width: 150px; }
+    #columnaEsmaltes.abierta { position: fixed; right: 8px; top: 48px; bottom: 8px; max-height: none; z-index: 5; }
+    #botesEsmaltes { flex-direction: row; flex-wrap: wrap; justify-content: center; width: 104px; }
+    #hud { top: 6px; } #botonesHud { top: 6px; left: 6px; } .boton.peque { font-size: 13px; padding: 6px 10px; }
+  }
+  @media (max-width: 500px) { /* móvil de pie: botones de arriba solo con icono, marcador a la derecha */
+    #botonesHud .txt { display: none; }
+    #hud { left: auto; right: 6px; transform: none; font-size: 13px; gap: 8px; padding: 5px 10px; }
+  }
+  /* aviso para girar el móvil (solo móviles de pie) */
+  #girar { display: none; position: fixed; left: 50%; bottom: 90px; transform: translateX(-50%); z-index: 60; background: #facc15; color: #333;
+           font-weight: 800; padding: 10px 16px; border-radius: 14px; box-shadow: 0 6px 16px rgba(0,0,0,.35); white-space: nowrap; }
+  @media (orientation: portrait) and (pointer: coarse) { #girar:not(.cerrado) { display: block; } }
+  .aviso { position: fixed; left: 50%; bottom: 100px; transform: translateX(-50%); background: #111; color: #fff; padding: 10px 20px; border-radius: 12px;
+           font-weight: 700; opacity: 0; transition: opacity .3s; pointer-events: none; z-index: 99; }
+  .aviso.ver { opacity: 1; }
+</style>
+</head>
+<body>
+
+<canvas id="escena3d"></canvas>
+
+<!-- ================= MENÚ PRINCIPAL ================= -->
+<div id="menu">
+  <h1 class="titulo"><span class="p">P</span><span class="p">P</span><span class="u">U</span><span class="p">P</span><span class="s">S</span><span class="s">S</span><span class="x">X</span><span class="y">Y</span></h1>
+  <div class="marcador"><span class="vNivel"></span><span class="vDinero"></span><span class="vDiamantes"></span></div>
+  <div class="modos">
+    <button class="modo" data-modo="manos"><span>🖐️</span>Mano entera<small>Pinta las 10 uñas</small></button>
+    <button class="modo" data-modo="dedo"><span>☝️</span>Un solo dedo<small>Pinta una uña</small></button>
+  </div>
+  <button class="boton" id="btnContinuar">▶ Jugar</button>
+  <button class="boton secundario" id="btnDesdeCero">✨ Empezar desde el principio</button>
+  <p id="errorCarga" class="oculto">No se ha podido cargar el 3D. Este juego necesita conexión a internet.</p>
+</div>
+
+<!-- ================= HUD EN LA TIENDA 3D ================= -->
+<div id="hud" class="marcador oculto"><span class="vNivel"></span><span class="vDinero"></span><span class="vDiamantes"></span></div>
+<div id="botonesHud" class="oculto">
+  <button class="boton peque" id="btnMenu">☰<span class="txt"> Menú</span></button>
+  <button class="boton peque" id="btnTienda">🛍️<span class="txt"> Tienda</span></button>
+</div>
+<div id="bocadillo3d" class="oculto"></div>
+<div id="resultado" class="oculto"><h2 id="resTitulo"></h2><p id="resTexto"></p><button class="boton" id="btnSeguir">Continuar</button></div>
+
+<!-- ================= PRUEBA 2D ================= -->
+<div id="mesa2d">
+  <div id="barraIzq">
+    <button id="btnBorrar" title="Borrar (jabón)">
+      <span class="espuma" style="width:26px;height:26px;left:-4px;top:4px"></span>
+      <span class="espuma" style="width:20px;height:20px;right:-2px;top:-2px"></span>
+      <span class="espuma" style="width:24px;height:24px;left:4px;bottom:-6px"></span>
+      <span class="espuma" style="width:18px;height:18px;right:2px;bottom:2px"></span>
+      <span class="espuma" style="width:14px;height:14px;left:30px;top:-4px"></span>
+      <span class="cruz">✚</span>
+    </button>
+    <div class="etiqueta">Borrar</div>
+    <div id="pincelActual"></div>
+    <div class="etiqueta" id="nombrePincel"></div>
+  </div>
+  <div id="centro">
+    <canvas id="lienzo" width="1000" height="650"></canvas>
+    <button class="boton" id="btnListo">✅ ¡Listo!</button>
+  </div>
+  <div id="barraDer">
+    <div id="guion"><canvas id="lienzoRef" width="440" height="286"></canvas><p id="textoRef"></p><p id="ayudaRef" class="oculto">🛡️ Ayuda: el esmalte solo se queda en la uña</p></div>
+    <button id="btnEsmaltes" title="Esmaltes">💅</button>
+    <div id="columnaEsmaltes">
+      <div class="tamano" title="Tamaño del pincel"><div class="cuna"></div><input type="range" id="tamanoPincel" min="3" max="16" step="1" value="7"></div>
+      <div id="botesEsmaltes"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ================= TIENDA DE ESMALTES ================= -->
+<div id="tienda" class="oculto">
+  <h1 style="font-size:40px">🛍️ Tienda de esmaltes claros</h1>
+  <div class="marcador"><span class="vDinero"></span><span class="vDiamantes"></span></div>
+  <p style="opacity:.85">Cada esmalte: <b>50 💎</b> · o con dinero: <b>2.000 € = 2 esmaltes</b> (1.000 € cada uno)</p>
+  <div class="rejilla" id="rejillaTienda"></div>
+  <button class="boton" id="btnCerrarTienda">⬅ Volver</button>
+</div>
+
+<div class="aviso" id="aviso"></div>
+<div id="girar">📱 Gira el móvil para verlo más grande ✕</div>
+
+<script>
+  // Si Three.js no llega a cargar (sin internet), avisamos en el menú.
+  setTimeout(() => { if (!window.__ppupssxyListo) document.getElementById('errorCarga').classList.remove('oculto'); }, 6000);
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+window.__ppupssxyListo = true;
+
+/* =========================================================
+   DATOS Y PARTIDA
+   ========================================================= */
+const COLORES = [ // id = posición + 1 (0 en la rejilla = sin pintar)
+  { nombre: 'Rojo', hex: '#e11d2e' }, { nombre: 'Naranja', hex: '#f97316' }, { nombre: 'Amarillo', hex: '#facc15' },
+  { nombre: 'Verde', hex: '#22c55e' }, { nombre: 'Azul', hex: '#2563eb' }, { nombre: 'Morado', hex: '#7c3aed' },
+  { nombre: 'Rosa', hex: '#ec4899' }, { nombre: 'Negro', hex: '#111111' }, { nombre: 'Blanco', hex: '#f8fafc' },
+  // esmaltes claros de la tienda
+  { nombre: 'Rosa claro', hex: '#f9c5d8', tienda: true }, { nombre: 'Celeste', hex: '#a5d8ff', tienda: true },
+  { nombre: 'Lila', hex: '#d8b4fe', tienda: true }, { nombre: 'Menta', hex: '#a7f3d0', tienda: true },
+  { nombre: 'Melocotón', hex: '#fed7aa', tienda: true }, { nombre: 'Amarillo pastel', hex: '#fef08a', tienda: true },
+  { nombre: 'Gris perla', hex: '#e5e7eb', tienda: true },
+];
+const BASICOS = COLORES.map((c, i) => i + 1).filter(id => !COLORES[id - 1].tienda);
+const TOTAL_NIVELES = 100, PRECIO_DIAMANTES = 50, PRECIO_EUROS = 1000;
+
+const GUARDADO = 'ppupssxy-partida';
+const partidaNueva = () => ({ modo: 'manos', niveles: { manos: 1, dedo: 1 }, dinero: 0, diamantes: 0, comprados: [] });
+// Cada modo tiene su propio nivel; el dinero, los diamantes y los esmaltes se comparten.
+function cargarPartida(p) {
+  p = p || partidaNueva();
+  if (!p.niveles) p.niveles = { manos: p.nivel || 1, dedo: p.nivel || 1 }; // partidas guardadas antes de haber modos
+  delete p.nivel; if (!p.modo) p.modo = 'manos';
+  Object.defineProperty(p, 'nivel', { get() { return this.niveles[this.modo]; }, set(v) { this.niveles[this.modo] = v; }, enumerable: false, configurable: true });
+  return p;
+}
+let partida = cargarPartida(JSON.parse(localStorage.getItem(GUARDADO) || 'null'));
+const guardar = () => localStorage.setItem(GUARDADO, JSON.stringify(partida));
+const esmaltesDisponibles = () => [...BASICOS, ...partida.comprados];
+
+const $ = id => document.getElementById(id);
+const euros = n => n.toLocaleString('es-ES') + ' €';
+function aviso(txt) { const a = $('aviso'); a.textContent = txt; a.classList.add('ver'); clearTimeout(aviso.t); aviso.t = setTimeout(() => a.classList.remove('ver'), 2200); }
+function refrescarMarcadores() {
+  document.querySelectorAll('.modo').forEach(b => b.classList.toggle('elegido', b.dataset.modo === partida.modo));
+  const nv = partida.nivel > TOTAL_NIVELES ? '🏆 ¡Completado!' : `Nivel ${partida.nivel}/${TOTAL_NIVELES}`;
+  document.querySelectorAll('.vNivel').forEach(e => e.textContent = nv);
+  document.querySelectorAll('.vDinero').forEach(e => e.textContent = '💰 ' + euros(partida.dinero));
+  document.querySelectorAll('.vDiamantes').forEach(e => e.textContent = '💎 ' + partida.diamantes);
+}
+function mezclar(a, b, t) {
+  const pa = [1, 3, 5].map(i => parseInt(a.slice(i, i + 2), 16)), pb = [1, 3, 5].map(i => parseInt(b.slice(i, i + 2), 16));
+  return '#' + pa.map((v, i) => Math.round(v + (pb[i] - v) * t).toString(16).padStart(2, '0')).join('');
+}
+function azar(semilla) { let s = Math.abs(semilla * 9301 + 49297) % 233280; return () => (s = (s * 9301 + 49297) % 233280) / 233280; }
+
+/* =========================================================
+   MANOS 2D (geometría)
+   ========================================================= */
+const W = 1000, H = 650, S = 1.3, PALMA_Y = 400;
+const DEDOS_IZQ = [ // mano izquierda, palma abajo: meñique → pulgar
+  { dx: -70, dy: 16,  len: 98,  w: 27, a: -0.20 },
+  { dx: -26, dy: 2,   len: 126, w: 31, a: -0.07 },
+  { dx: 18,  dy: 0,   len: 138, w: 32, a: 0.03 },
+  { dx: 60,  dy: 8,   len: 124, w: 31, a: 0.14 },
+  { dx: 92,  dy: 100, len: 104, w: 37, a: 0.95 },
+];
+const MANOS = [{ hx: 230, espejo: 1 }, { hx: 770, espejo: -1 }];
+
+function caminoDedoLocal(d) { // dedo que se estrecha un poco hacia la punta
+  const p = new Path2D(), L = d.len, w = d.w, wb = w * 1.12, r = w / 2;
+  p.moveTo(-wb / 2, w * 0.9);
+  p.bezierCurveTo(-wb / 2, -L * 0.35, -w * 0.47, -L * 0.75, -w * 0.47, -L + r);
+  p.bezierCurveTo(-w * 0.47, -L - r * 0.25, w * 0.47, -L - r * 0.25, w * 0.47, -L + r);
+  p.bezierCurveTo(w * 0.47, -L * 0.75, wb / 2, -L * 0.35, wb / 2, w * 0.9);
+  p.closePath(); return p;
+}
+function caminoUnaLocal(d) { // uña: punta redondeada y cutícula curva
+  const p = new Path2D(), rx = d.w * 0.36, ry = d.w * 0.54, cy = -(d.len - d.w * 0.62);
+  p.moveTo(-rx, cy + ry * 0.55);
+  p.bezierCurveTo(-rx, cy - ry * 0.55, -rx * 0.8, cy - ry, 0, cy - ry);
+  p.bezierCurveTo(rx * 0.8, cy - ry, rx, cy - ry * 0.55, rx, cy + ry * 0.55);
+  p.quadraticCurveTo(0, cy + ry * 1.25, -rx, cy + ry * 0.55);
+  p.closePath(); return p;
+}
+function caminoPalmaLocal() { // mano izquierda; la derecha se dibuja en espejo
+  const p = new Path2D();
+  p.moveTo(-88, 30);
+  p.bezierCurveTo(-92, -4, -60, -16, -22, -14);
+  p.bezierCurveTo(20, -18, 62, -12, 84, 12);
+  p.bezierCurveTo(100, 40, 108, 92, 98, 128);
+  p.bezierCurveTo(90, 175, 78, 230, 66, 300);
+  p.lineTo(66, 420); p.lineTo(-78, 420); p.lineTo(-78, 300);
+  p.bezierCurveTo(-90, 220, -96, 120, -88, 30);
+  p.closePath(); return p;
+}
+
+// La clienta está enfrente: volteamos todo en vertical para que sus dedos apunten hacia ti.
+const VOLTEO = new DOMMatrix([1, 0, 0, -1, 0, H]);
+const matrizDedo = d => VOLTEO.multiply(new DOMMatrix().translateSelf(d.bx, d.by).rotateSelf(d.a * 180 / Math.PI));
+function prepararDedos(lista) {
+  for (const d of lista) {
+    d.dedoLocal = caminoDedoLocal(d); d.unaLocal = caminoUnaLocal(d);
+    d.dedo = new Path2D(); d.dedo.addPath(d.dedoLocal, matrizDedo(d));
+    d.una = new Path2D(); d.una.addPath(d.unaLocal, matrizDedo(d));
+  }
+  return lista;
+}
+
+// Lo que se ve en la prueba 2D depende del modo: 'manos' (las dos manos) o 'dedo' (un dedo grande).
+let DEDOS = [], PALMAS = [], modoDibujo = null;
+function usarModo(modo) {
+  if (modo === modoDibujo) return;
+  modoDibujo = modo; cacheManos.clear();
+  if (modo === 'dedo') {
+    DEDOS = prepararDedos([{ bx: W / 2, by: H + 100, len: 620, w: 150, a: 0 }]); // sale desde arriba, uña cerca del centro
+    PALMAS = [];
+  } else {
+    const lista = [];
+    for (const m of MANOS) {
+      const mano = DEDOS_IZQ.map(d => ({ bx: m.hx + d.dx * S * m.espejo, by: PALMA_Y + d.dy * S, len: d.len * S, w: d.w * S, a: d.a * m.espejo }));
+      lista.push(...(m.espejo === 1 ? mano : mano.reverse())); // siempre de izquierda a derecha
+    }
+    DEDOS = prepararDedos(lista);
+    PALMAS = MANOS.map(m => { const p = new Path2D(); p.addPath(caminoPalmaLocal(), VOLTEO.multiply(new DOMMatrix().translateSelf(m.hx, PALMA_Y).scaleSelf(S * m.espejo, S))); return p; });
+  }
+  calcularRejillaUnas();
+}
+
+function rellenarManos(c) { for (const p of PALMAS) c.fill(p); for (const d of DEDOS) c.fill(d.dedo); }
+
+/* Dibujo de las manos con volumen: se cachea una vez por color de piel */
+const cacheManos = new Map();
+function manosDePiel(piel) {
+  if (cacheManos.has(piel)) return cacheManos.get(piel);
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const c = cv.getContext('2d');
+  const osc = mezclar(piel, '#6b2e1a', 0.4), clara = mezclar(piel, '#ffffff', 0.4);
+  // sombra sobre la toalla
+  c.save(); c.filter = 'blur(16px)'; c.fillStyle = 'rgba(120,40,70,.35)'; c.translate(12, 18); rellenarManos(c); c.restore();
+  // silueta de un solo color (así no se ven las uniones)
+  c.fillStyle = piel; rellenarManos(c);
+  // sombra interior difuminada → volumen redondeado
+  const t = document.createElement('canvas'); t.width = W; t.height = H; const tc = t.getContext('2d');
+  tc.fillStyle = osc; tc.fillRect(0, 0, W, H); tc.globalCompositeOperation = 'destination-out'; tc.filter = 'blur(10px)'; rellenarManos(tc);
+  c.save(); c.globalCompositeOperation = 'source-atop'; c.drawImage(t, 0, 0);
+  // brillos a lo largo de cada dedo y en el dorso
+  c.filter = 'blur(7px)'; c.strokeStyle = clara; c.lineCap = 'round'; c.globalAlpha = .8;
+  for (const d of DEDOS) {
+    c.save(); c.setTransform(matrizDedo(d)); c.lineWidth = d.w * 0.3;
+    c.beginPath(); c.moveTo(-d.w * 0.06, 0); c.lineTo(-d.w * 0.06, -d.len + d.w * 0.8); c.stroke(); c.restore();
+  }
+  for (const m of MANOS) { c.beginPath(); c.ellipse(m.hx - 10 * m.espejo, H - PALMA_Y - 110, 70, 110, 0, 0, Math.PI * 2); c.fillStyle = clara; c.globalAlpha = .22; c.fill(); }
+  // nudillos (brillo) y arruguitas
+  c.globalAlpha = 1; c.filter = 'blur(1px)';
+  for (const d of DEDOS) {
+    c.save(); c.setTransform(matrizDedo(d));
+    c.strokeStyle = mezclar(osc, piel, .3); c.globalAlpha = .55; c.lineWidth = 1.6;
+    for (const k of [0.36, 0.40, 0.66]) { c.beginPath(); c.arc(0, -d.len * k + d.w * 0.6, d.w * 0.28, 1.25 * Math.PI, 1.75 * Math.PI); c.stroke(); }
+    c.restore();
+  }
+  c.restore();
+  cacheManos.set(piel, cv); return cv;
+}
+
+const aplicarMatriz = (c, m) => c.transform(m.a, m.b, m.c, m.d, m.e, m.f);
+function dibujarUnas(c, nivel) { // nivel: si se pasa, dibuja el diseño que pide en cada uña
+  DEDOS.forEach((d, i) => {
+    c.save(); aplicarMatriz(c, matrizDedo(d));
+    const p = d.unaLocal, ry = d.w * 0.54, cy = -(d.len - d.w * 0.62);
+    c.save(); c.filter = 'blur(1.5px)'; c.strokeStyle = 'rgba(150,70,60,.5)'; c.lineWidth = 3; c.stroke(p); c.restore();
+    const pide = nivel && nivel.unas[i];
+    if (pide) {
+      const big = 9999, hex = id => COLORES[id - 1].hex, u = medidasUna(d);
+      c.save(); c.clip(p); c.fillStyle = hex(pide.c1); c.fill(p); c.fillStyle = hex(pide.c2);
+      if (pide.diseno === 'punta') c.fillRect(-big, -big * 2, big * 2, big * 2 + u.cy - u.ry * 0.35);
+      if (pide.diseno === 'mitad') c.fillRect(0, -big, big, big * 2);
+      if (pide.diseno === 'raya') c.fillRect(-d.w * 0.1, -big, d.w * 0.2, big * 2);
+      c.restore();
+    }
+    else {
+      const g = c.createLinearGradient(0, cy - ry, 0, cy + ry); g.addColorStop(0, '#fff3ef'); g.addColorStop(.18, '#f8d9d3'); g.addColorStop(1, '#efb3ab');
+      c.fillStyle = g; c.fill(p);
+      c.save(); c.clip(p); c.beginPath(); c.ellipse(0, cy + ry * 0.95, d.w * 0.26, ry * 0.32, 0, 0, Math.PI * 2);
+      c.fillStyle = 'rgba(255,255,255,.55)'; c.fill(); c.restore();
+    }
+    c.restore();
+  });
+}
+function dibujarBrillo(c) { // reflejo encima del esmalte
+  for (const d of DEDOS) {
+    c.save(); aplicarMatriz(c, matrizDedo(d)); c.clip(d.unaLocal);
+    const ry = d.w * 0.54, cy = -(d.len - d.w * 0.62);
+    c.filter = 'blur(1.5px)'; c.beginPath(); c.ellipse(-d.w * 0.13, cy - ry * 0.15, d.w * 0.07, ry * 0.55, -0.1, 0, Math.PI * 2);
+    c.fillStyle = 'rgba(255,255,255,.55)'; c.fill(); c.restore();
+  }
+}
+function dibujarToalla(c) {
+  c.fillStyle = '#7a4a2e'; c.fillRect(0, 0, W, H);
+  c.fillStyle = '#fbcfe8'; c.beginPath(); c.roundRect(40, 20, W - 80, H - 40, 30); c.fill();
+  c.strokeStyle = '#f9a8d4'; c.lineWidth = 6; c.setLineDash([14, 10]); c.beginPath(); c.roundRect(58, 38, W - 116, H - 76, 24); c.stroke(); c.setLineDash([]);
+}
+
+/* =========================================================
+   PINTURA + REJILLA (lo que miran los jueces)
+   ========================================================= */
+const G = 2, GW = W / G, GH = H / G;
+const rejilla = new Uint8Array(GW * GH);
+const unaDeCelda = new Int8Array(GW * GH).fill(-1);
+const celdaX = new Float32Array(GW * GH), celdaY = new Float32Array(GW * GH); // posición dentro de su uña
+const objetivoCelda = new Uint8Array(GW * GH); // color que debería tener cada celda de la uña a pintar
+const esPiel = new Uint8Array(GW * GH); // 1 = mano o dedo de la clienta (0 = mantel)
+let todasLasUnas = new Path2D();        // contorno de todas las uñas juntas (para la ayuda de los niveles 1-5)
+let soloEnUnas = false;                 // niveles 1-5: el esmalte solo se queda en la uña
+function calcularRejillaUnas() { // qué celda pertenece a qué uña, y dónde está dentro de ella
+  unaDeCelda.fill(-1);
+  todasLasUnas = new Path2D(); for (const d of DEDOS) todasLasUnas.addPath(d.una);
+  // máscara de piel: dibujamos la silueta de las manos en pequeño y leemos qué píxeles quedan pintados
+  const mc = document.createElement('canvas'); mc.width = GW; mc.height = GH;
+  const mx = mc.getContext('2d', { willReadFrequently: true }); mx.scale(1 / G, 1 / G); mx.fillStyle = '#000'; rellenarManos(mx);
+  const px = mx.getImageData(0, 0, GW, GH).data;
+  for (let i = 0; i < esPiel.length; i++) esPiel[i] = px[i * 4 + 3] > 127 ? 1 : 0;
+  const ayuda = document.createElement('canvas').getContext('2d');
+  DEDOS.forEach((d, i) => {
+    const m = matrizDedo(d), inv = m.inverse(), r = d.w * 0.7;
+    const { x: cx, y: cyW } = m.transformPoint({ x: 0, y: -(d.len - d.w * 0.62) });
+    for (let gy = Math.max(0, ((cyW - r) / G) | 0); gy <= Math.min(GH - 1, ((cyW + r) / G) | 0); gy++)
+      for (let gx = Math.max(0, ((cx - r) / G) | 0); gx <= Math.min(GW - 1, ((cx + r) / G) | 0); gx++) {
+        const x = gx * G + G / 2, y = gy * G + G / 2;
+        if (!ayuda.isPointInPath(d.una, x, y)) continue;
+        const k = gy * GW + gx, loc = inv.transformPoint({ x, y });
+        unaDeCelda[k] = i; celdaX[k] = loc.x; celdaY[k] = loc.y;
+      }
+  });
+}
+const capaPintura = document.createElement('canvas'); capaPintura.width = W; capaPintura.height = H;
+const ctxPintura = capaPintura.getContext('2d');
+let radioPincel = 7; // se cambia con la barra de tamaño
+function manchar(x, y, colorId) { // colorId 0 = borrar con jabón
+  const protegido = colorId && soloEnUnas; // con la ayuda, fuera de la uña no se pinta nada
+  ctxPintura.save();
+  if (protegido) ctxPintura.clip(todasLasUnas);
+  ctxPintura.globalCompositeOperation = colorId ? 'source-over' : 'destination-out';
+  ctxPintura.fillStyle = colorId ? COLORES[colorId - 1].hex : '#000';
+  const r = colorId ? radioPincel : radioPincel * 1.6;
+  ctxPintura.beginPath(); ctxPintura.arc(x, y, r, 0, Math.PI * 2); ctxPintura.fill(); ctxPintura.restore();
+  const r2 = r * r;
+  for (let gy = Math.max(0, ((y - r) / G) | 0); gy <= Math.min(GH - 1, ((y + r) / G) | 0); gy++)
+    for (let gx = Math.max(0, ((x - r) / G) | 0); gx <= Math.min(GW - 1, ((x + r) / G) | 0); gx++) {
+      const cx = gx * G + G / 2 - x, cy = gy * G + G / 2 - y;
+      const k = gy * GW + gx;
+      if (cx * cx + cy * cy <= r2 && !(protegido && unaDeCelda[k] < 0)) rejilla[k] = colorId;
+    }
+}
+const limpiarPintura = () => { rejilla.fill(0); ctxPintura.clearRect(0, 0, W, H); };
+
+/* =========================================================
+   NIVELES Y PUNTUACIÓN
+   ========================================================= */
+const medidasUna = d => ({ rx: d.w * 0.36, ry: d.w * 0.54, cy: -(d.len - d.w * 0.62) });
+
+// Cada diseño dice, para un punto de la uña (en coordenadas del dedo), si lleva el color 1 o el 2.
+const DISENOS = {
+  entera: () => 1,
+  punta:  (lx, ly, d) => { const u = medidasUna(d); return ly < u.cy - u.ry * 0.35 ? 2 : 1; },
+  mitad:  (lx) => lx < 0 ? 1 : 2,
+  raya:   (lx, ly, d) => Math.abs(lx) < d.w * 0.1 ? 2 : 1,
+};
+
+// Un nivel es: lo que dice la clienta (texto) y qué lleva cada uña (unas[i] = { diseno, c1, c2 }).
+const BLANCO = COLORES.findIndex(c => c.nombre === 'Blanco') + 1;
+// semilla: un número al azar por cliente, así cada clienta pide algo distinto aunque sea el mismo nivel
+function generarNivel(n, modo, semilla) {
+  const r = azar(semilla), elegir = () => BASICOS[(r() * BASICOS.length) | 0];
+  const otro = a => { let b; do b = elegir(); while (b === a); return b; };
+  const c1 = otro(BLANCO), c2 = otro(c1), nombre = id => COLORES[id - 1].nombre.toLowerCase();
+
+  if (modo === 'dedo') { // un solo dedo: lo que cambia con los niveles es el diseño
+    const diseno = n <= 15 ? 'entera' : n <= 35 ? 'punta' : n <= 60 ? 'mitad' : ['punta', 'mitad', 'raya', 'raya'][(r() * 4) | 0];
+    const desc = { entera: `toda de color ${nombre(c1)}`, punta: `de color ${nombre(c1)} con la punta ${nombre(c2)}`,
+                   mitad: `mitad ${nombre(c1)} y mitad ${nombre(c2)}`, raya: `de color ${nombre(c1)} con una raya ${nombre(c2)} en el centro` }[diseno];
+    return { unas: [{ diseno, c1, c2 }], texto: `la uña ${desc}` };
+  }
+
+  // las dos manos: hay que pintar las 10 uñas
+  let colores, texto;
+  if (n <= 5)       { colores = Array(10).fill(c1); texto = `todas las uñas de ${nombre(c1)}`; }
+  else if (n <= 15) { colores = [...Array(5).fill(c1), ...Array(5).fill(c2)]; texto = 'cada mano de un color'; }
+  else if (n <= 30) { colores = Array.from({ length: 10 }, (_, i) => i % 2 ? c2 : c1); texto = 'las uñas con colores alternos'; }
+  else if (n <= 50) { const c3 = otro(c2); colores = Array.from({ length: 10 }, (_, i) => [c1, c2, c3][i % 3]); texto = 'un patrón de 3 colores'; }
+  else              { const k = Math.min(9, 3 + ((n - 50) / 10 | 0)); colores = Array.from({ length: 10 }, () => BASICOS[(r() * k) | 0]); texto = 'este diseño exacto'; }
+  return { unas: colores.map(c => ({ diseno: 'entera', c1: c, c2: c })), texto };
+}
+
+function prepararObjetivo(nv) { // el color que debería tener cada celda (0 = no se pinta)
+  for (let i = 0; i < objetivoCelda.length; i++) {
+    const n = unaDeCelda[i], pide = n >= 0 && nv.unas[n];
+    objetivoCelda[i] = pide ? (DISENOS[pide.diseno](celdaX[i], celdaY[i], DEDOS[n]) === 1 ? pide.c1 : pide.c2) : 0;
+  }
+}
+
+function calcularDatos() {
+  let total = 0, bien = 0, mal = 0, fuera = 0;
+  for (let i = 0; i < rejilla.length; i++) {
+    const c = rejilla[i];
+    if (objetivoCelda[i]) { total++; if (c) c === objetivoCelda[i] ? bien++ : mal++; }
+    else if (c && esPiel[i]) fuera++; // esmalte en la piel (el mantel no cuenta: la clienta no se lo lleva)
+  }
+  return {
+    cobertura: bien / total, // 0..1  parte de las uñas con el color correcto
+    colorMal: mal / total,   // 0..1  parte de las uñas con un color equivocado
+    fuera: fuera / total,    // esmalte en la piel, comparado con el tamaño de las uñas (puede pasar de 1)
+  };
+}
+
+// Devuelve la nota de UN juez, de 0 a 10.
+function puntuarJuez(datos, nivel) {
+  // TODO(human): decidir cómo castigan los jueces salirse de la uña y equivocarse de color.
+  // Ahora mismo solo miran la cobertura, así que pintar toda la mano no se castiga.
+  let nota = datos.cobertura * 10;
+  return Math.max(0, Math.min(10, Math.round(nota)));
+}
+
+const JUECES = [
+  { nombre: 'Lola',  chica: true,  piel: '#f1c6a6', pelo: '#7c2d12', ropa: '#ec4899', mania: -0.4 },
+  { nombre: 'Hugo',  chica: false, piel: '#c68863', pelo: '#1f2937', ropa: '#2563eb', mania: 0.3 },
+  { nombre: 'Marta', chica: true,  piel: '#f6d5c0', pelo: '#facc15', ropa: '#7c3aed', mania: 0.1 },
+  { nombre: 'Leo',   chica: false, piel: '#e0ac85', pelo: '#92400e', ropa: '#22c55e', mania: -0.2 },
+];
+function notasDeLosJueces(datos, nivel) {
+  const base = puntuarJuez(datos, nivel);
+  return JUECES.map(j => base === 0 ? 0 : Math.max(0, Math.min(10, Math.round(base + j.mania + (Math.random() - 0.5)))));
+}
+
+/* =========================================================
+   ESCENA 3D: LA TIENDA
+   ========================================================= */
+const renderer = new THREE.WebGLRenderer({ canvas: $('escena3d'), antialias: true });
+const ES_MOVIL = matchMedia('(pointer: coarse)').matches;
+renderer.setPixelRatio(Math.min(devicePixelRatio, ES_MOVIL ? 1.5 : 2));
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.ACESFilmicToneMapping;
+const escena = new THREE.Scene(); escena.background = new THREE.Color('#f3d3e0');
+const camara = new THREE.PerspectiveCamera(62, 1, 0.05, 60); camara.rotation.order = 'YXZ';
+const CAM = { x: 0, y: 1.5, z: 0.45, yaw: 0, pitch: -0.06 };
+function aplicarCamara() { camara.position.set(CAM.x, CAM.y, CAM.z); camara.rotation.set(CAM.pitch, CAM.yaw, 0); }
+function redimensionar() { renderer.setSize(innerWidth, innerHeight, false); camara.aspect = innerWidth / innerHeight; camara.updateProjectionMatrix(); }
+addEventListener('resize', redimensionar); redimensionar();
+
+const mat = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: .75, ...extra });
+function malla(geo, material, x = 0, y = 0, z = 0, padre = escena) {
+  const m = new THREE.Mesh(geo, material); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; padre.add(m); return m;
+}
+function texturaCanvas(w, h, dibujar) {
+  const cv = document.createElement('canvas'); cv.width = w; cv.height = h; dibujar(cv.getContext('2d'), w, h);
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
+}
+
+// luces
+escena.add(new THREE.HemisphereLight('#fff5f8', '#b08a7a', 1.1));
+const sol = new THREE.DirectionalLight('#ffffff', 1.6); sol.position.set(2, 6, 4); sol.castShadow = true;
+sol.shadow.mapSize.set(ES_MOVIL ? 1024 : 2048, ES_MOVIL ? 1024 : 2048); Object.assign(sol.shadow.camera, { left: -8, right: 8, top: 8, bottom: -8 }); escena.add(sol);
+const lampara = new THREE.PointLight('#ffe2c4', 8, 6); lampara.position.set(0, 2.6, -1); escena.add(lampara);
+
+// suelo de baldosas
+const texSuelo = texturaCanvas(256, 256, (c, w) => { c.fillStyle = '#fff1f6'; c.fillRect(0, 0, w, w); c.fillStyle = '#f7c6d9'; c.fillRect(0, 0, w / 2, w / 2); c.fillRect(w / 2, w / 2, w / 2, w / 2); });
+texSuelo.wrapS = texSuelo.wrapT = THREE.RepeatWrapping; texSuelo.repeat.set(6, 6);
+const suelo = malla(new THREE.PlaneGeometry(12, 12), mat('#ffffff', { map: texSuelo }), 0.5, 0, -1.5); suelo.rotation.x = -Math.PI / 2;
+
+// paredes (con hueco para la puerta al fondo)
+const matPared = mat('#f9c9dc');
+malla(new THREE.BoxGeometry(5.1, 3.2, 0.2), matPared, -3.15, 1.6, -6);
+malla(new THREE.BoxGeometry(5.6, 3.2, 0.2), matPared, 3.4, 1.6, -6);
+malla(new THREE.BoxGeometry(1.2, 1.0, 0.2), matPared, 0, 2.7, -6);
+malla(new THREE.BoxGeometry(0.2, 3.2, 12), matPared, -5.6, 1.6, -1.5);
+malla(new THREE.BoxGeometry(0.2, 3.2, 12), matPared, 6.2, 1.6, -1.5);
+malla(new THREE.BoxGeometry(12, 3.2, 0.2), matPared, 0.3, 1.6, 3);
+// marco de la puerta, calle y puerta
+const matMarco = mat('#ffffff');
+malla(new THREE.BoxGeometry(0.1, 2.2, 0.3), matMarco, -0.62, 1.1, -6); malla(new THREE.BoxGeometry(0.1, 2.2, 0.3), matMarco, 0.62, 1.1, -6);
+malla(new THREE.BoxGeometry(1.34, 0.1, 0.3), matMarco, 0, 2.22, -6);
+const calle = new THREE.Mesh(new THREE.PlaneGeometry(4, 4), new THREE.MeshBasicMaterial({ color: '#bfe6ff' })); calle.position.set(0, 1.5, -7.6); escena.add(calle);
+malla(new THREE.PlaneGeometry(4, 3), mat('#b5b5b5'), 0, 0.001, -7.4).rotation.x = -Math.PI / 2;
+const bisagra = new THREE.Group(); bisagra.position.set(-0.58, 0, -6); escena.add(bisagra);
+malla(new THREE.BoxGeometry(1.14, 2.14, 0.06), mat('#e879a6'), 0.57, 1.08, 0, bisagra);
+malla(new THREE.SphereGeometry(0.04), mat('#facc15', { metalness: .8, roughness: .3 }), 1.0, 1.05, 0.05, bisagra);
+
+// cartel con el título encima de la puerta
+const texTitulo = texturaCanvas(1024, 200, (c, w, h) => {
+  c.fillStyle = '#2b1d2e'; c.beginPath(); c.roundRect(0, 0, w, h, 40); c.fill();
+  c.font = '900 150px Segoe UI, sans-serif'; c.textBaseline = 'middle';
+  const letras = [['P', '#e11d2e'], ['P', '#e11d2e'], ['U', '#2563eb'], ['P', '#e11d2e'], ['S', '#9ca3af'], ['S', '#9ca3af'], ['X', '#f97316'], ['Y', '#ffffff']];
+  let x = 70; for (const [l, col] of letras) { c.fillStyle = col; if (l === 'Y') { c.shadowColor = '#fff'; c.shadowBlur = 30; } c.fillText(l, x, h / 2 + 8); x += c.measureText(l).width + 8; }
+});
+const cartelTitulo = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 0.5), new THREE.MeshBasicMaterial({ map: texTitulo })); cartelTitulo.position.set(0, 2.75, -5.88); escena.add(cartelTitulo);
+
+// estanterías con esmaltes en la pared izquierda
+for (let fila = 0; fila < 3; fila++) {
+  malla(new THREE.BoxGeometry(0.35, 0.05, 2.6), mat('#ffffff'), -5.3, 1.0 + fila * 0.5, -2.5);
+  for (let i = 0; i < 9; i++) {
+    const col = COLORES[(i + fila * 3) % COLORES.length].hex, z = -3.6 + i * 0.27;
+    malla(new THREE.CylinderGeometry(0.05, 0.055, 0.13, 16), mat(col, { roughness: .25 }), -5.28, 1.09 + fila * 0.5, z);
+    malla(new THREE.CylinderGeometry(0.02, 0.025, 0.1, 10), mat('#111111'), -5.28, 1.2 + fila * 0.5, z);
+  }
+}
+// planta
+malla(new THREE.CylinderGeometry(0.22, 0.17, 0.4, 20), mat('#ffffff'), -4.8, 0.2, -5.4);
+malla(new THREE.SphereGeometry(0.42, 18, 14), mat('#4ade80'), -4.8, 0.75, -5.4);
+
+// mostrador
+malla(new THREE.BoxGeometry(2.6, 1.0, 0.8), mat('#fbcfe8'), 0, 0.5, -1.05);
+malla(new THREE.BoxGeometry(2.75, 0.06, 0.95), mat('#ffffff', { roughness: .3 }), 0, 1.03, -1.05);
+malla(new THREE.BoxGeometry(1.3, 0.01, 0.55), mat('#f9a8d4'), 0, 1.065, -1.1); // toalla
+for (let i = 0; i < 5; i++) malla(new THREE.CylinderGeometry(0.035, 0.04, 0.1, 14), mat(COLORES[i * 2].hex, { roughness: .2 }), 0.9 + (i % 2) * 0.1, 1.11, -1.3 + i * 0.1);
+
+// tarima de los jueces (a la derecha)
+const texMadera = texturaCanvas(512, 128, (c, w, h) => {
+  c.fillStyle = '#a0643c'; c.fillRect(0, 0, w, h);
+  for (let x = 0; x < w; x += 64) { c.fillStyle = 'rgba(70,35,15,.45)'; c.fillRect(x, 0, 3, h); }
+  for (let i = 0; i < 40; i++) { c.strokeStyle = 'rgba(80,40,20,.15)'; c.beginPath(); const y = Math.random() * h; c.moveTo(0, y); c.bezierCurveTo(w / 3, y + 6, w / 2, y - 6, w, y); c.stroke(); }
+});
+const TX = 4.6, TZ = -0.6; // centro de la tarima
+const tarima = malla(new THREE.BoxGeometry(1.3, 1.1, 5.0), mat('#ffffff', { map: texMadera }), TX, 0.55, TZ);
+malla(new THREE.BoxGeometry(0.1, 0.3, 5.0), mat('#ffffff', { map: texMadera }), TX - 0.6, 1.25, TZ); // mesa de los jueces
+// pantalleta debajo de la tarima
+malla(new THREE.BoxGeometry(0.06, 0.95, 1.55), mat('#222222'), TX - 0.66, 0.55, TZ);
+const lienzoPantalla = document.createElement('canvas'); lienzoPantalla.width = W; lienzoPantalla.height = H;
+const texPantalla = new THREE.CanvasTexture(lienzoPantalla); texPantalla.colorSpace = THREE.SRGBColorSpace;
+const pantalla = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 0.91), new THREE.MeshBasicMaterial({ map: texPantalla }));
+pantalla.position.set(TX - 0.7, 0.55, TZ); pantalla.rotation.y = -Math.PI / 2; escena.add(pantalla);
+function pantallaEnNegro() { const c = lienzoPantalla.getContext('2d'); c.fillStyle = '#111'; c.fillRect(0, 0, W, H); texPantalla.needsUpdate = true; }
+pantallaEnNegro();
+
+/* ---------- personas ---------- */
+function crearPersona(o) {
+  const g = new THREE.Group(), piel = mat(o.piel), ropa = mat(o.ropa), pelo = mat(o.pelo, { roughness: .9 });
+  const piernas = [], brazos = [];
+  for (const s of [-1, 1]) {
+    const cadera = new THREE.Group(); cadera.position.set(s * 0.09, 0.82, 0); g.add(cadera);
+    malla(new THREE.CapsuleGeometry(0.07, 0.6, 6, 12), mat(o.pantalon), 0, -0.38, 0, cadera);
+    malla(new THREE.BoxGeometry(0.12, 0.08, 0.2), mat('#ffffff'), 0, -0.78, 0.03, cadera);
+    piernas.push(cadera);
+    const hombro = new THREE.Group(); hombro.position.set(s * 0.25, 1.36, 0); g.add(hombro);
+    malla(new THREE.CapsuleGeometry(0.06, 0.26, 6, 12), ropa, 0, -0.15, 0, hombro);
+    malla(new THREE.CapsuleGeometry(0.048, 0.24, 6, 12), piel, 0, -0.42, 0, hombro);
+    malla(new THREE.SphereGeometry(0.06, 14, 10), piel, 0, -0.6, 0, hombro).scale.set(1, 1.2, .7);
+    brazos.push(hombro);
+  }
+  malla(new THREE.CapsuleGeometry(0.19, 0.36, 8, 16), ropa, 0, 1.12, 0, g).scale.set(1, 1, .72);
+  if (o.chica) malla(new THREE.CylinderGeometry(0.17, 0.32, 0.34, 20), ropa, 0, 0.84, 0, g);
+  malla(new THREE.CylinderGeometry(0.06, 0.065, 0.12, 12), piel, 0, 1.47, 0, g);
+  const cabeza = new THREE.Group(); cabeza.position.y = 1.64; g.add(cabeza);
+  malla(new THREE.SphereGeometry(0.17, 24, 18), piel, 0, 0, 0, cabeza).scale.set(1, 1.08, 1);
+  for (const s of [-1, 1]) {
+    malla(new THREE.SphereGeometry(0.024, 10, 8), mat('#2a1a1a', { roughness: .3 }), s * 0.06, 0.02, 0.155, cabeza);
+    malla(new THREE.SphereGeometry(0.03, 10, 8), mat('#ff9eb5'), s * 0.1, -0.04, 0.13, cabeza).scale.set(1, .6, .4);
+    malla(new THREE.SphereGeometry(0.035, 10, 8), piel, s * 0.17, 0, 0, cabeza).scale.set(.5, 1, .8); // orejas
+  }
+  const boca = malla(new THREE.TorusGeometry(0.04, 0.008, 6, 16, Math.PI), mat('#b33a3a'), 0, -0.07, 0.158, cabeza); boca.rotation.z = Math.PI;
+  malla(new THREE.SphereGeometry(0.185, 24, 16, 0, Math.PI * 2, 0, Math.PI * 0.52), pelo, 0, 0.03, -0.01, cabeza);
+  if (o.chica) {
+    malla(new THREE.CapsuleGeometry(0.15, 0.28, 8, 16), pelo, 0, -0.14, -0.07, cabeza).scale.set(1.05, 1, .6);
+    malla(new THREE.SphereGeometry(0.045, 12, 10), mat(o.ropa), 0.13, 0.13, 0.05, cabeza);
+  }
+  g.traverse(m => { if (m.isMesh) m.castShadow = true; });
+  return { g, piernas, brazos, cabeza, fase: 0, caminando: false };
+}
+
+// jueces sentados en la tarima, mirando hacia ti
+const jueces = JUECES.map((j, i) => {
+  const p = crearPersona({ ...j, pantalon: '#374151' });
+  p.g.position.set(TX + 0.15, 0.5, TZ - 1.8 + i * 1.2); p.g.rotation.y = -Math.PI / 2; escena.add(p.g);
+  // cartelito con la nota
+  const cv = document.createElement('canvas'); cv.width = 256; cv.height = 200;
+  const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
+  const cartel = new THREE.Group(); cartel.visible = false; p.g.add(cartel);
+  malla(new THREE.CylinderGeometry(0.012, 0.012, 0.5, 8), mat('#8b5a3c'), 0, -0.25, 0, cartel);
+  malla(new THREE.BoxGeometry(0.42, 0.33, 0.02), mat('#333333'), 0, 0.14, 0, cartel);
+  const cara = new THREE.Mesh(new THREE.PlaneGeometry(0.4, 0.31), new THREE.MeshBasicMaterial({ map: tex })); cara.position.set(0, 0.14, 0.011); cartel.add(cara);
+  cartel.position.set(0, 1.0, 0.25);
+  return { ...p, cartel, cvCartel: cv, texCartel: tex };
+});
+
+/* ---------- animaciones ---------- */
+const tweens = [];
+const suave = k => k * k * (3 - 2 * k);
+const rebote = k => 1 + 2.2 * Math.pow(k - 1, 3) + 1.2 * Math.pow(k - 1, 2);
+function anim(seg, fn, ease = suave) { return new Promise(res => tweens.push({ t: 0, seg, fn, ease, res })); }
+const esperar = seg => anim(seg, () => {});
+const lerp = (a, b, k) => a + (b - a) * k;
+function camaraA(destino, seg) { const ini = { ...CAM }; return anim(seg, k => { for (const c in destino) CAM[c] = lerp(ini[c], destino[c], k); }); }
+
+async function caminar(p, x1, z1, vel = 1.3) {
+  const x0 = p.g.position.x, z0 = p.g.position.z, d = Math.hypot(x1 - x0, z1 - z0);
+  p.caminando = true; await anim(d / vel, k => p.g.position.set(lerp(x0, x1, k), 0, lerp(z0, z1, k)), k => k); p.caminando = false;
+  p.piernas.forEach(l => l.rotation.x = 0); p.brazos.forEach(b => b.rotation.x = 0);
+}
+const girar = (p, y, seg = .45) => { const y0 = p.g.rotation.y; return anim(seg, k => p.g.rotation.y = lerp(y0, y, k)); };
+const puerta = (abrir, seg = .6) => { const r0 = bisagra.rotation.y; return anim(seg, k => bisagra.rotation.y = lerp(r0, abrir ? 1.35 : 0, k)); };
+
+/* =========================================================
+   BOCADILLO, ESMALTES Y PRUEBA 2D
+   ========================================================= */
+let cliente = null, hablando = null;
+const estado = { nivel: null, color: BASICOS[0], borrando: false, enPrueba: false, raton: null, pintando: false, ultimo: null, piel: '#f1c6a6', modo2d: false };
+
+function pintarReferencia(canvas) {
+  const c = canvas.getContext('2d'), sx = canvas.width / W;
+  c.save(); c.clearRect(0, 0, canvas.width, canvas.height); c.fillStyle = '#fde7ef'; c.fillRect(0, 0, canvas.width, canvas.height);
+  c.scale(sx, canvas.height / H);
+  if (modoDibujo === 'dedo') { c.translate(W / 2, H / 2); c.scale(2.2, 2.2); c.translate(-W / 2, -420); } // acercamos la uña
+  else c.translate(0, 60);
+  c.drawImage(manosDePiel(estado.piel), 0, 0); dibujarUnas(c, estado.nivel); dibujarBrillo(c);
+  c.restore();
+}
+
+function decir(texto, { boton = null, referencia = false, seg = 2.2 } = {}) {
+  const b = $('bocadillo3d');
+  b.innerHTML = `<div>${texto}</div>` + (referencia ? '<canvas width="440" height="286"></canvas>' : '') + (boton ? `<button class="boton">${boton}</button>` : '');
+  if (referencia) pintarReferencia(b.querySelector('canvas'));
+  b.classList.remove('oculto'); hablando = cliente;
+  const fin = () => { b.classList.add('oculto'); hablando = null; };
+  if (boton) return new Promise(res => b.querySelector('button').onclick = () => { fin(); res(); });
+  return esperar(seg).then(fin);
+}
+
+function pintarColumna() {
+  const col = $('botesEsmaltes'); col.innerHTML = '';
+  for (const id of esmaltesDisponibles()) {
+    const b = document.createElement('div'); b.className = 'bote' + (id === estado.color && !estado.borrando ? ' sel' : '');
+    b.style.background = COLORES[id - 1].hex; b.title = COLORES[id - 1].nombre;
+    b.onclick = () => { estado.color = id; estado.borrando = false; pintarColumna(); actualizarPincel(); $('columnaEsmaltes').classList.remove('abierta'); };
+    col.append(b);
+  }
+}
+function actualizarPincel() {
+  $('btnBorrar').classList.toggle('activo', estado.borrando);
+  $('pincelActual').style.background = estado.borrando ? '#bae6fd' : COLORES[estado.color - 1].hex;
+  $('nombrePincel').textContent = estado.borrando ? 'Jabón' : COLORES[estado.color - 1].nombre;
+}
+$('btnEsmaltes').onclick = () => $('columnaEsmaltes').classList.toggle('abierta');
+$('tamanoPincel').oninput = e => { radioPincel = +e.target.value; };
+$('btnBorrar').onclick = () => { estado.borrando = !estado.borrando; pintarColumna(); actualizarPincel(); };
+
+const lienzo = $('lienzo'), ctx2d = lienzo.getContext('2d');
+function posRaton(e) { const r = lienzo.getBoundingClientRect(); return { x: (e.clientX - r.left) * W / r.width, y: (e.clientY - r.top) * H / r.height }; }
+function trazo(p) {
+  const id = estado.borrando ? 0 : estado.color, a = estado.ultimo || p;
+  const pasos = Math.max(1, Math.ceil(Math.hypot(p.x - a.x, p.y - a.y) / (radioPincel / 2)));
+  for (let i = 1; i <= pasos; i++) manchar(a.x + (p.x - a.x) * i / pasos, a.y + (p.y - a.y) * i / pasos, id);
+  estado.ultimo = p;
+}
+lienzo.addEventListener('pointerdown', e => { lienzo.setPointerCapture(e.pointerId); estado.pintando = true; estado.ultimo = null; trazo(posRaton(e)); });
+lienzo.addEventListener('pointermove', e => { estado.raton = posRaton(e); if (estado.pintando) trazo(estado.raton); });
+lienzo.addEventListener('pointerup', () => { estado.pintando = false; estado.ultimo = null; });
+lienzo.addEventListener('pointerleave', () => { estado.raton = null; });
+lienzo.addEventListener('pointercancel', () => { estado.pintando = false; estado.ultimo = null; });
+lienzo.addEventListener('contextmenu', e => e.preventDefault()); // que mantener el dedo no abra menús
+$('girar').onclick = () => $('girar').classList.add('cerrado');
+
+function dibujarMesa2d(c, conCursor) {
+  dibujarToalla(c); c.drawImage(manosDePiel(estado.piel), 0, 0); dibujarUnas(c, null); c.drawImage(capaPintura, 0, 0); dibujarBrillo(c);
+  if (conCursor && estado.raton) {
+    c.beginPath(); c.arc(estado.raton.x, estado.raton.y, estado.borrando ? radioPincel * 1.6 : radioPincel, 0, Math.PI * 2);
+    c.strokeStyle = estado.borrando ? '#0ea5e9' : '#fff'; c.lineWidth = 2; c.stroke();
+  }
+}
+function abrir2d() {
+  soloEnUnas = partida.nivel <= 5;
+  $('ayudaRef').classList.toggle('oculto', !soloEnUnas);
+  limpiarPintura(); prepararObjetivo(estado.nivel); estado.borrando = false;
+  if (!esmaltesDisponibles().includes(estado.color)) estado.color = BASICOS[0];
+  pintarColumna(); actualizarPincel(); pintarReferencia($('lienzoRef')); $('textoRef').textContent = estado.nivel.texto[0].toUpperCase() + estado.nivel.texto.slice(1);
+  estado.modo2d = true; $('mesa2d').classList.add('visible');
+}
+function cerrar2d() { estado.modo2d = false; $('mesa2d').classList.remove('visible'); $('columnaEsmaltes').classList.remove('abierta'); }
+const esperarClick = el => new Promise(res => el.addEventListener('click', res, { once: true }));
+
+/* =========================================================
+   EL DÍA EN LA TIENDA (flujo de cada cliente)
+   ========================================================= */
+const CANCELADO = Symbol('cancelado');
+let generacion = 0, intento = 0;
+const sigue = g => { if (g !== generacion) throw CANCELADO; };
+const PIELES = ['#f6d5c0', '#f1c6a6', '#e0ac85', '#c68863', '#8d5a3c'];
+const PELOS = ['#2b1a12', '#7c2d12', '#facc15', '#92400e', '#111827', '#f97316', '#d1d5db'];
+const ROPAS = ['#ec4899', '#2563eb', '#22c55e', '#7c3aed', '#f97316', '#14b8a6', '#eab308', '#ef4444'];
+
+function crearCliente(semilla) {
+  const r = azar(semilla), de = arr => arr[(r() * arr.length) | 0];
+  const o = { chica: r() < 0.6, piel: de(PIELES), pelo: de(PELOS), ropa: de(ROPAS), pantalon: de(['#1e3a8a', '#374151', '#7c2d12', '#be185d']) };
+  const p = crearPersona(o); p.piel = o.piel; return p;
+}
+const ponerManos = (p, si, seg = .6) => { const r0 = p.brazos[0].rotation.x; return anim(seg, k => p.brazos.forEach((b, i) => { b.rotation.x = lerp(r0, si ? -1.25 : 0, k); b.rotation.z = lerp(0, si ? (i ? -0.32 : 0.32) : 0, si ? k : 1 - k); })); };
+
+const DE_FRENTE = { x: 0, z: 0.45, yaw: 0, pitch: -0.06 };
+const A_LAS_MANOS = { x: 0, z: -0.3, yaw: 0, pitch: -0.6 };
+const A_LOS_JUECES = { x: 0.6, z: 0.2, yaw: Math.atan2(-(TX - 0.6), -(TZ - 0.2)), pitch: -0.06 };
+
+async function diaEnLaTienda(g) {
+  while (true) {
+    if (partida.nivel > TOTAL_NIVELES) { aviso('🏆 ¡Has terminado los 100 niveles!'); return; }
+    if (!cliente) { // entra alguien nuevo por la puerta, con un pedido nuevo (si repites, la misma clienta pide lo mismo)
+      const semilla = (Math.random() * 1e9) | 0;
+      estado.nivel = generarNivel(partida.nivel, partida.modo, semilla);
+      cliente = crearCliente(semilla + 1); estado.piel = cliente.piel;
+      cliente.g.position.set(0, 0, -7.3); cliente.g.rotation.y = 0; escena.add(cliente.g);
+      await puerta(true); sigue(g);
+      await caminar(cliente, 0, -1.6); sigue(g);
+      puerta(false);
+      await decir(`¡Hola! Quiero <b>${estado.nivel.texto}</b>, así:`, { boton: '¡Claro!', referencia: true }); sigue(g);
+    } else {
+      await decir(`¿Lo intentamos otra vez? Quiero <b>${estado.nivel.texto}</b>:`, { boton: '¡Claro!', referencia: true }); sigue(g);
+    }
+    estado.enPrueba = true;
+
+    // pone las manos en el mostrador y miras hacia abajo
+    await ponerManos(cliente, true); sigue(g);
+    await camaraA(A_LAS_MANOS, .9); sigue(g);
+    abrir2d();
+    await esperarClick($('btnListo')); sigue(g);
+
+    // foto del trabajo → pantalleta
+    dibujarMesa2d(lienzoPantalla.getContext('2d'), false); texPantalla.needsUpdate = true;
+    const notas = notasDeLosJueces(calcularDatos(), partida.nivel);
+    cerrar2d(); await esperar(.5); sigue(g);
+
+    // la cámara gira a la derecha y luego se pone recta mirando al jurado
+    await camaraA({ x: A_LOS_JUECES.x, z: A_LOS_JUECES.z, yaw: A_LOS_JUECES.yaw }, 1.2); sigue(g);
+    await camaraA({ pitch: A_LOS_JUECES.pitch }, .8); sigue(g);
+    await esperar(.4); sigue(g);
+    for (let i = 0; i < jueces.length; i++) { await sacarCartel(jueces[i], notas[i]); sigue(g); await esperar(.25); sigue(g); }
+
+    const v = veredicto(notas);
+    estado.enPrueba = false;
+    $('resTitulo').textContent = v.titulo; $('resTexto').textContent = v.texto; $('resultado').classList.remove('oculto');
+    await esperarClick($('btnSeguir')); sigue(g);
+    $('resultado').classList.add('oculto');
+
+    jueces.forEach(j => j.cartel.visible = false);
+    await camaraA(DE_FRENTE, 1.1); sigue(g);
+    pantallaEnNegro();
+    await ponerManos(cliente, false, .5); sigue(g);
+
+    if (v.tipo === 'pasa' || v.tipo === 'cero') {
+      await decir(v.tipo === 'pasa' ? '¡Me encanta! ¡Muchas gracias! 💖' : '¡Qué desastre! Me voy... 😤'); sigue(g);
+      await girar(cliente, Math.PI); sigue(g);
+      await puerta(true); sigue(g);
+      await caminar(cliente, 0, -7.3); sigue(g);
+      escena.remove(cliente.g); cliente = null; puerta(false);
+      intento = v.tipo === 'pasa' ? 0 : intento + 1;
+    } else {
+      await decir('Mmm... no está mal, pero no del todo.'); sigue(g);
+    }
+  }
+}
+
+async function sacarCartel(j, nota) {
+  const c = j.cvCartel.getContext('2d');
+  c.fillStyle = '#ffffff'; c.fillRect(0, 0, 256, 200);
+  c.fillStyle = nota >= 9 ? '#16a34a' : nota >= 7 ? '#ca8a04' : '#dc2626';
+  c.font = '900 150px Segoe UI, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(nota, 128, 110);
+  j.texCartel.needsUpdate = true; j.cartel.visible = true;
+  await anim(.45, k => j.cartel.position.y = lerp(1.0, 2.15, k), rebote);
+}
+
+function veredicto(notas) {
+  const final = Math.round(notas.reduce((a, b) => a + b, 0) / notas.length);
+  const premio = 100 + partida.nivel * 20;
+  let r;
+  if (final === 0) { r = { tipo: 'cero', titulo: '💀 ¡Un 0!', texto: `Te quitan todas tus monedas (${euros(partida.dinero)}). Lo que compraste se queda.` }; partida.dinero = 0; }
+  else if (final >= 9) {
+    partida.dinero += premio; partida.nivel++;
+    r = { tipo: 'pasa', titulo: `🎉 ¡Un ${final}! Siguiente cliente`, texto: `Ganas ${euros(premio)}.` };
+    if ((partida.nivel - 1) % 4 === 0) { partida.diamantes += 10; r.texto += ' ¡Y 10 💎 por pasar 4 niveles!'; }
+  }
+  else if (final >= 7) { partida.dinero += premio; r = { tipo: 'repite', titulo: `👍 Un ${final}`, texto: `Ganas ${euros(premio)}, pero tienes que repetirlo.` }; }
+  else r = { tipo: 'repite', titulo: `😬 Un ${final}`, texto: 'Sin premio. Tienes que repetirlo.' };
+  guardar(); refrescarMarcadores(); return r;
+}
+
+/* =========================================================
+   MENÚ, TIENDA DE ESMALTES Y BUCLE
+   ========================================================= */
+function reiniciarEscena() {
+  generacion++; tweens.length = 0;
+  if (cliente) { escena.remove(cliente.g); cliente = null; }
+  hablando = null; intento = 0; estado.enPrueba = false;
+  $('bocadillo3d').classList.add('oculto'); $('resultado').classList.add('oculto'); cerrar2d();
+  jueces.forEach(j => j.cartel.visible = false); bisagra.rotation.y = 0; pantallaEnNegro();
+  Object.assign(CAM, DE_FRENTE);
+}
+function pantallaCompletaEnMovil() {
+  if (!ES_MOVIL || document.fullscreenElement || !document.documentElement.requestFullscreen) return;
+  document.documentElement.requestFullscreen().then(() => screen.orientation?.lock?.('landscape')).catch(() => {});
+}
+function jugar() {
+  pantallaCompletaEnMovil(); usarModo(partida.modo); reiniciarEscena(); refrescarMarcadores();
+  $('menu').classList.add('oculto'); $('hud').classList.remove('oculto'); $('botonesHud').classList.remove('oculto');
+  const g = generacion; diaEnLaTienda(g).catch(e => { if (e !== CANCELADO) console.error(e); });
+}
+$('btnContinuar').onclick = jugar;
+document.querySelectorAll('.modo').forEach(b => b.onclick = () => { partida.modo = b.dataset.modo; guardar(); refrescarMarcadores(); });
+$('btnDesdeCero').onclick = () => {
+  const hayAlgo = partida.niveles.manos > 1 || partida.niveles.dedo > 1 || partida.dinero > 0 || partida.diamantes > 0 || partida.comprados.length;
+  if (hayAlgo && !confirm('Se borrará tu partida (los dos modos, el dinero y los esmaltes) y empezarás desde el nivel 1. ¿Seguro?')) return;
+  partida = cargarPartida({ ...partidaNueva(), modo: partida.modo }); guardar(); jugar();
+};
+$('btnMenu').onclick = () => {
+  reiniciarEscena(); refrescarMarcadores();
+  $('menu').classList.remove('oculto'); $('hud').classList.add('oculto'); $('botonesHud').classList.add('oculto');
+};
+$('btnTienda').onclick = () => {
+  if (estado.enPrueba) return aviso('No puedes comprar esmaltes mientras haces una prueba');
+  pintarTienda(); $('tienda').classList.remove('oculto');
+};
+$('btnCerrarTienda').onclick = () => { $('tienda').classList.add('oculto'); refrescarMarcadores(); };
+
+function pintarTienda() {
+  refrescarMarcadores();
+  const caja = $('rejillaTienda'); caja.innerHTML = '';
+  COLORES.forEach((c, i) => {
+    if (!c.tienda) return;
+    const id = i + 1, div = document.createElement('div'); div.className = 'articulo';
+    div.innerHTML = `<div class="bote" style="background:${c.hex}"></div><b>${c.nombre}</b>`;
+    if (partida.comprados.includes(id)) div.innerHTML += '<span>✔ Tuyo</span>';
+    else {
+      const b1 = document.createElement('button'); b1.className = 'boton peque'; b1.textContent = `${PRECIO_DIAMANTES} 💎`;
+      b1.disabled = partida.diamantes < PRECIO_DIAMANTES; b1.onclick = () => comprar(id, 'diamantes');
+      const b2 = document.createElement('button'); b2.className = 'boton peque'; b2.textContent = euros(PRECIO_EUROS);
+      b2.disabled = partida.dinero < PRECIO_EUROS; b2.onclick = () => comprar(id, 'dinero');
+      div.append(b1, b2);
+    }
+    caja.append(div);
+  });
+}
+function comprar(id, moneda) {
+  if (estado.enPrueba) return aviso('No puedes comprar esmaltes mientras haces una prueba');
+  if (moneda === 'diamantes') partida.diamantes -= PRECIO_DIAMANTES; else partida.dinero -= PRECIO_EUROS;
+  partida.comprados.push(id); guardar(); pintarTienda(); aviso(`¡Has comprado ${COLORES[id - 1].nombre}!`);
+}
+
+const reloj = new THREE.Clock(), cabezaPos = new THREE.Vector3();
+function bucle() { paso(Math.min(reloj.getDelta(), 0.05)); requestAnimationFrame(bucle); }
+function paso(dt) {
+  for (let i = tweens.length - 1; i >= 0; i--) {
+    const tw = tweens[i]; tw.t += dt; const k = Math.min(1, tw.t / tw.seg); tw.fn(tw.ease(k));
+    if (k >= 1) { tweens.splice(i, 1); tw.res(); }
+  }
+  for (const p of [cliente, ...jueces]) {
+    if (!p) continue;
+    if (p.caminando) { p.fase += dt * 9; const s = Math.sin(p.fase); p.piernas[0].rotation.x = s * .5; p.piernas[1].rotation.x = -s * .5; p.brazos[0].rotation.x = -s * .4; p.brazos[1].rotation.x = s * .4; }
+    p.cabeza.rotation.z = Math.sin(reloj.elapsedTime * 1.3 + p.g.position.z) * 0.04; // se mueven un poquito, parecen vivos
+  }
+  aplicarCamara();
+  if (hablando) { // el bocadillo sigue la cabeza
+    hablando.cabeza.getWorldPosition(cabezaPos); cabezaPos.x += 0.12; cabezaPos.project(camara);
+    const b = $('bocadillo3d'); b.style.left = (cabezaPos.x + 1) / 2 * innerWidth + 'px'; b.style.top = (1 - cabezaPos.y) / 2 * innerHeight + 'px';
+  }
+  if (estado.modo2d) dibujarMesa2d(ctx2d, true);
+  else renderer.render(escena, camara);
+}
+// para depurar desde la consola: __ppu.avanzar(3) adelanta 3 segundos
+window.__ppu = { escena, camara, CAM, jueces, get cliente() { return cliente; }, estado, manchar, calcularDatos, objetivoCelda, esPiel, GW, G, get partida() { return partida; },
+  avanzar: async seg => { for (let t = 0; t < seg; t += 0.05) { paso(0.05); for (let i = 0; i < 6; i++) await null; } } };
+refrescarMarcadores(); aplicarCamara(); bucle();
+</script>
+</body>
+</html>
